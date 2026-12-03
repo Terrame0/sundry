@@ -40,6 +40,8 @@ in rec {
   reform-until = reform-matched-until (path: value: true);
   reform-matched = lib.flip reform-matched-until (path: value: false);
   reform = reform-until (path: value: false);
+  reform-shallow = reform-until (path: value: true);
+  reform-matched-shallow = lib.flip reform-matched-until (path: value: true);
 
   tests = let
     attrs = {
@@ -117,6 +119,35 @@ in rec {
         B = "x";
         "C.D" = "x";
         "E.F.G" = "x";
+      }
+    ];
+    shallow = [
+      (reform-shallow
+        (path: value: {
+          path = [(sundry.str.join-with "." path)];
+          value = "x";
+        })
+        attrs)
+      {
+        A = "x";
+        B = "x";
+        C = "x";
+        E = "x";
+      }
+    ];
+    matched-shallow = [
+      (reform-matched-shallow
+        (path: value: !(lib.isAttrs value))
+        (path: value: {
+          path = [(sundry.str.join-with "." path)];
+          value = "x";
+        })
+        attrs)
+      {
+        A = "x";
+        B = "x";
+        C = {D = 2;};
+        E = {F = {G = 0;};};
       }
     ];
     rejects-string-path = [

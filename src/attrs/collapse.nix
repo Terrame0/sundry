@@ -18,6 +18,7 @@
   in
     recurse [] set;
   collapse = collapse-until (path: value: false);
+  collapse-shallow = collapse-until (path: value: true);
 
   tests = let
     attrs = {
@@ -48,6 +49,15 @@
         ["B"]
         ["C" "D"]
         ["E" "F" "G"]
+      ]
+    ];
+    shallow = [
+      (collapse-shallow (path: value: path) attrs)
+      [
+        ["A"]
+        ["B"]
+        ["C"]
+        ["E"]
       ]
     ];
     drops-empty-attrset = [

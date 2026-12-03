@@ -14,6 +14,8 @@
   filter-until = filter-matched-until (path: value: true);
   filter-matched = lib.flip filter-matched-until (path: value: false);
   filter = filter-until (path: value: false);
+  filter-shallow = filter-until (path: value: true);
+  filter-matched-shallow = lib.flip filter-matched-until (path: value: true);
 
   tests = let
     attrs = {
@@ -63,6 +65,26 @@
       {
         B = 1;
         C = {D = 2;};
+      }
+    ];
+    shallow = [
+      (filter-shallow
+        (path: value: value != 1)
+        attrs)
+      {
+        A = 0;
+        C = {D = 2;};
+        E = {F = {G = 0;};};
+      }
+    ];
+    matched-shallow = [
+      (filter-matched-shallow
+        (path: value: lib.isAttrs value)
+        (path: value: false)
+        attrs)
+      {
+        A = 0;
+        B = 1;
       }
     ];
   };

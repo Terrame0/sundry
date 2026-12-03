@@ -22,6 +22,8 @@
   walk-until = walk-matched-until (path: value: true);
   walk-matched = lib.flip walk-matched-until (path: value: false);
   walk = walk-until (path: value: false);
+  walk-shallow = walk-until (path: value: true);
+  walk-matched-shallow = lib.flip walk-matched-until (path: value: true);
 
   tests = let
     attrs = {
@@ -77,6 +79,29 @@
         B = "x";
         C = {D = "x";};
         E = {F = {G = "x";};};
+      }
+    ];
+    shallow = [
+      (walk-shallow
+        (path: value: "x")
+        attrs)
+      {
+        A = "x";
+        B = "x";
+        C = "x";
+        E = "x";
+      }
+    ];
+    matched-shallow = [
+      (walk-matched-shallow
+        (path: value: !(lib.isAttrs value))
+        (path: value: "x")
+        attrs)
+      {
+        A = "x";
+        B = "x";
+        C = {D = 2;};
+        E = {F = {G = 0;};};
       }
     ];
     halt-called-for-scalar = [

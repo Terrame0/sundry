@@ -32,7 +32,7 @@ Cohesive clusters that live in one file:
 - [src/list/accessors.nix](../src/list/accessors.nix) — `at`, `incl-init`/`incl-tail`, `excl-last`/`excl-head`; list-edge accessors, same shape.
 - [src/str/find-after.nix](../src/str/find-after.nix) — `find-after` and `rfind-after`, mirror functions.
 - [src/str/trim.nix](../src/str/trim.nix) — `trim`, `trim-left`, `trim-right`, same shape.
-- [src/attrs/compare.nix](../src/attrs/compare.nix) — `compare` and `compare-until` (the latter is a generalization).
+- [src/attrs/compare.nix](../src/attrs/compare.nix) — `compare`, `compare-until`, and `compare-shallow` (the latter two are generalizations of the halt condition).
 
 Related operations still belong in separate files when their callback and result contracts differ. The VFS traversal specializations are split into [reform.nix](../src/vfs/tree/reform.nix), [filter.nix](../src/vfs/tree/filter.nix), [collapse.nix](../src/vfs/tree/collapse.nix), and [walk.nix](../src/vfs/tree/walk.nix); each file owns one operation family and its tests.
 

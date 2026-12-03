@@ -41,14 +41,25 @@ The `walk`, `reform`, and `filter` families have two independent predicate axes:
 | `halt path value` | stops descent and exposes the current value as a terminal node |
 | `matches path value` | applies `fn` to a terminal node when true; an unmatched node stays at its original path with its original value |
 
-This produces four variants:
+`halt` has three settings rather than two: caller-supplied, always `false` (recurse every attrset), and always `true` (stop at the root's direct children). This produces six variants:
 
 | variant | `matches` | `halt` |
 |---|---|---|
 | `*-matched-until matches halt fn` | caller-supplied | caller-supplied |
 | `*-until halt fn` | always true | caller-supplied |
 | `*-matched matches fn` | caller-supplied | always false |
+| `*-matched-shallow matches fn` | caller-supplied | always true |
 | `* fn` | always true | always false |
+| `*-shallow fn` | always true | always true |
+
+`-shallow` pins `halt` to `true`, so every direct child of the root is terminal and no attrset is descended into. A nested attrset reaches `fn` whole, at a depth-one path, rather than as its leaves:
+
+```nix
+walk-shallow (path: value: path) {A = 0; C = {D = 2;};}
+# → {A = ["A"]; C = ["C"];}
+```
+
+There is no `*-until-shallow`: `-until` exposes `halt` to the caller, which contradicts pinning it to `true`.
 
 ## Families
 
@@ -59,7 +70,7 @@ This produces four variants:
 | [`reform`](../src/attrs/reform.nix) | attrset with required `path` and `value`, plus optional `omit` | attrset rebuilt from emitted fragments |
 | [`filter`](../src/attrs/filter.nix) | boolean: retain when true | attrset subset at the original paths |
 
-`collapse` has only `collapse-until` and `collapse`. The `matches` contract leaves unmatched nodes unchanged, which requires an attrset-shaped result. An `attrs -> list` operation has no unchanged location in which to retain an unmatched node.
+`collapse` has only `collapse-until`, `collapse`, and `collapse-shallow`; it has no `matches` axis. The `matches` contract leaves unmatched nodes unchanged, which requires an attrset-shaped result. An `attrs -> list` operation has no unchanged location in which to retain an unmatched node.
 
 `reform` validates that `path` is a list of strings, requires `value`, treats missing `omit` as `false`, requires `omit` to be a boolean, and rejects other result fields. It combines non-omitted fragments with `sundry.attrs.merge.recursive.no-collision`; attrset fragments can therefore combine recursively, while a collision between terminal fields throws.
 
@@ -70,21 +81,28 @@ This produces four variants:
 ```text
 walk-matched-until
 ├── walk-until
+│   ├── walk
+│   └── walk-shallow
 ├── walk-matched
-└── walk
+└── walk-matched-shallow
 
 collapse-until
 ├── collapse
+├── collapse-shallow
 └── reform-matched-until
     ├── reform-until
+    │   ├── reform
+    │   └── reform-shallow
     ├── reform-matched
-    ├── reform
+    ├── reform-matched-shallow
     └── filter-matched-until
         ├── filter-until
+        │   ├── filter
+        │   └── filter-shallow
         ├── filter-matched
-        └── filter
+        └── filter-matched-shallow
 ```
 
-`walk-matched-until` and `collapse-until` are the two recursive implementations. `reform` rebuilds the terminal nodes emitted by `collapse-until`; `filter` specializes `reform` by converting its predicate result into the `omit` field.
+`walk-matched-until` and `collapse-until` are the two recursive implementations; every `-shallow` variant is one of them with `halt` fixed to `true`. `reform` rebuilds the terminal nodes emitted by `collapse-until`; `filter` specializes `reform` by converting its predicate result into the `omit` field.
 
 The VFS traversal families specialize `halt` to `sundry.vfs.node.halt`. [`path-strs`](../src/vfs/tree/path-strs.nix) and [`materialize`](../src/vfs/tree/materialize.nix) also consume `collapse-until`, while [`resolve-tags`](../src/vfs/tree/resolve-tags.nix) consumes `reform-until`.

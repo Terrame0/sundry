@@ -41,6 +41,7 @@
 in rec {
   compare = compare-base (_: false);
   compare-until = compare-base;
+  compare-shallow = compare-base (_: true);
 
   tests = {
     nested-diff = [
@@ -124,6 +125,25 @@ in rec {
               D = 4;
             }
           ];
+        };
+        missing = {};
+      }
+    ];
+    shallow = [
+      (compare-shallow
+        {
+          A = "A";
+          B = {C = "B.C";};
+        }
+        {
+          A = "A";
+          B = {D = "D";};
+        })
+      {
+        extra = {};
+        matched = {
+          A = ["A" "A"];
+          B = [{C = "B.C";} {D = "D";}];
         };
         missing = {};
       }
