@@ -50,6 +50,8 @@ sundry.vfs.file.edit :: (text -> text) -> file -> file
 
 It sets `text = fn (read file)` and keeps `origin` so provenance survives the edit. Every operation that changes contents goes through `edit`. No transformation rewrites `text` in place while leaving an `origin` that still describes the old bytes.
 
+[`file.overwrite`](../src/vfs/file/overwrite.nix) replaces the payload fields (`text`, `origin`, `expr`) of `lhs` with `rhs` and keeps the remaining metadata, such as `tag-list` and free-form fields. Fields present in `rhs` win over the preserved fields.
+
 Both take a file rather than a path and are applied per file by a tree-level traversal. Neither can name a VFS path in an error, so callers reach them through `is-file` or `halt`. On a non-file, `read` fails because the attribute is missing instead of reporting a node type. `read` takes the file last and `edit` takes the function first, matching the data-last convention of the other `vfs.file` helpers.
 
 Entry kind is not a field, but ingest constrains it. The file primitive, [`file.from-src`](../src/vfs/file/from-src.nix), accepts only entries whose `builtins.readFileType` is `regular`. A link, fifo, socket, or device throws with the entry's VFS path ([vfs-model-stories.md](vfs-model-stories.md#us-12--symlinks-are-out-of-scope)). The directory combinator only adds recursion, so every file in an ingested tree has a byte stream. Directory-ness remains structural, and materialization dereferences a hand-built file whose `origin` is a link, treating it as the caller's own input.
