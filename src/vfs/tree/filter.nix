@@ -84,7 +84,7 @@
         "contents of E"
       ]
     ];
-    malformed-leaf = [
+    malformed-file = [
       (sundry.does-throw
         (sundry.vfs.tree.filter (path: node: true) {A = {junk = "abc";};}))
       true

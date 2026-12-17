@@ -12,11 +12,11 @@
       in
         if type == "regular"
         then
-          sundry.vfs.file.from-src
+          sundry.vfs.tree.place
           (lib.drop
             (lib.length (sundry.vfs.path.from-str dir-path))
             (sundry.vfs.path.from-str fs-path))
-          fs-path
+          (sundry.vfs.file.from-src fs-path)
         else
           lib.warn
           "vfs.tree.from-src: skipping file '${fs-path}' of unsupported type '${type}'"

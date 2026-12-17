@@ -66,7 +66,7 @@
         "reformed contents of I"
       ]
     ];
-    malformed-leaf = [
+    malformed-file = [
       (sundry.does-throw
         (sundry.vfs.tree.reform
           (path: node: {

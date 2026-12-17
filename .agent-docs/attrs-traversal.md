@@ -19,7 +19,7 @@ The two checks have separate roles:
 | `halt path value` | semantic classification or validation; `true` makes the value terminal |
 | `lib.isAttrs value` | structural recursion guard; only an attrset can be traversed |
 
-A non-attrset remains a normal terminal value when `halt` returns `false`. A domain-specific `halt` may reject it instead. The VFS traversals pass [`sundry.vfs.node.halt`](../src/vfs/node/halt.nix), which validates the node and returns `true` for a leaf, returns `false` for a directory, and throws for every other value.
+When `halt` returns `false`, a non-attrset remains an ordinary terminal value. A domain-specific `halt` may reject it instead. The VFS traversals pass [`sundry.vfs.node.halt`](../src/vfs/node/halt.nix), which validates the node. It returns `true` for a file, returns `false` for a directory, and throws for every other value.
 
 Evaluation strictness differs by family:
 
@@ -41,7 +41,7 @@ The `walk`, `reform`, and `filter` families have two independent predicate axes:
 | `halt path value` | stops descent and exposes the current value as a terminal node |
 | `matches path value` | applies `fn` to a terminal node when true; an unmatched node stays at its original path with its original value |
 
-`halt` has three settings rather than two: caller-supplied, always `false` (recurse every attrset), and always `true` (stop at the root's direct children). This produces six variants:
+`halt` has three settings rather than two: caller-supplied, always `false` (recurse into every attrset), and always `true` (stop at the root's direct children). These settings produce six variants:
 
 | variant | `matches` | `halt` |
 |---|---|---|
@@ -52,7 +52,7 @@ The `walk`, `reform`, and `filter` families have two independent predicate axes:
 | `* fn` | always true | always false |
 | `*-shallow fn` | always true | always true |
 
-`-shallow` pins `halt` to `true`, so every direct child of the root is terminal and no attrset is descended into. A nested attrset reaches `fn` whole, at a depth-one path, rather than as its leaves:
+`-shallow` pins `halt` to `true`, so every direct child of the root is terminal and no attrset is descended into. A nested attrset reaches `fn` whole, at a depth-one path, rather than as terminal values:
 
 ```nix
 walk-shallow (path: value: path) {A = 0; C = {D = 2;};}
@@ -70,9 +70,9 @@ There is no `*-until-shallow`: `-until` exposes `halt` to the caller, which cont
 | [`reform`](../src/attrs/reform.nix) | attrset with required `path` and `value`, plus optional `omit` | attrset rebuilt from emitted fragments |
 | [`filter`](../src/attrs/filter.nix) | boolean: retain when true | attrset subset at the original paths |
 
-`collapse` has only `collapse-until`, `collapse`, and `collapse-shallow`; it has no `matches` axis. The `matches` contract leaves unmatched nodes unchanged, which requires an attrset-shaped result. An `attrs -> list` operation has no unchanged location in which to retain an unmatched node.
+`collapse` has only `collapse-until`, `collapse`, and `collapse-shallow`, so it has no `matches` axis. The `matches` contract leaves unmatched nodes unchanged, which requires an attrset-shaped result. An `attrs -> list` operation has no unchanged location in which to retain an unmatched node.
 
-`reform` validates that `path` is a list of strings, requires `value`, treats missing `omit` as `false`, requires `omit` to be a boolean, and rejects other result fields. It combines non-omitted fragments with `sundry.attrs.merge.recursive.no-collision`; attrset fragments can therefore combine recursively, while a collision between terminal fields throws.
+`reform` validates that `path` is a list of strings, requires `value`, treats a missing `omit` as `false`, requires `omit` to be a boolean, and rejects other result fields. It combines non-omitted fragments with `sundry.attrs.merge.recursive.no-collision`. Attrset fragments can therefore combine recursively, while a collision between terminal fields throws.
 
 `collapse` emits terminals depth-first. Sibling keys follow Nix's lexicographic attribute-name order, so its output list has a deterministic path order.
 
@@ -103,6 +103,6 @@ collapse-until
         └── filter-matched-shallow
 ```
 
-`walk-matched-until` and `collapse-until` are the two recursive implementations; every `-shallow` variant is one of them with `halt` fixed to `true`. `reform` rebuilds the terminal nodes emitted by `collapse-until`; `filter` specializes `reform` by converting its predicate result into the `omit` field.
+`walk-matched-until` and `collapse-until` are the two recursive implementations. Every `-shallow` variant is one of them with `halt` fixed to `true`. `reform` rebuilds the terminal nodes emitted by `collapse-until`, and `filter` specializes `reform` by converting its predicate result into the `omit` field.
 
 The VFS traversal families specialize `halt` to `sundry.vfs.node.halt`. [`path-strs`](../src/vfs/tree/path-strs.nix) and [`materialize`](../src/vfs/tree/materialize.nix) also consume `collapse-until`, while [`resolve-tags`](../src/vfs/tree/resolve-tags.nix) consumes `reform-until`.

@@ -22,7 +22,7 @@
       ]
       ++ (lib.mapAttrsToListRecursiveCond
         # -- only recurse when ref also has an attrset here
-        # - otherwise treat val subtree as a leaf
+        # - otherwise treat val subtree as a terminal value
         (path: _: let
           ref-value = lib.getAttrFromPath path ref;
         in

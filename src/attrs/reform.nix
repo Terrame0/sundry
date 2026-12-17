@@ -3,7 +3,7 @@
   sundry,
   ...
 }: let
-  validate-leaf = sundry.attrs.validate {
+  validate-result = sundry.attrs.validate {
     path = {
       check = value:
         lib.all (sundry.apply [value]) [
@@ -26,7 +26,7 @@ in rec {
         halt
         (path: value: let
           result' = fn path value;
-          result = validate-leaf result';
+          result = validate-result result';
         in
           if matches path value
           then
@@ -81,13 +81,13 @@ in rec {
         E = {F = {G = 0;};};
       }
     ];
-    zero-leaves-unchanged = [
+    zero-values-unchanged = [
       (reform-matched-until
         (path: value: value != 0)
         (path: value: false)
         (path: value:
           if value == 0
-          then throw "fn called on non-matched leaf"
+          then throw "fn called on non-matched node"
           else {inherit path value;})
         attrs)
       attrs

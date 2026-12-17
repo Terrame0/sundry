@@ -47,7 +47,7 @@
         "contents of E"
       ]
     ];
-    malformed-leaf = [
+    malformed-file = [
       (sundry.does-throw
         (sundry.vfs.tree.walk
           (path: node: {text = "walked ${sundry.vfs.file.read node}";})

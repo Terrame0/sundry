@@ -1,6 +1,6 @@
 # Attrset merge
 
-[`sundry.attrs.merge-with`](../src/attrs/merge-with.nix) merges a list of attrsets one level at a time. [bootstrap/merge-attrs.nix](../bootstrap/merge-attrs.nix) keeps a local copy of the same implementation because the assembler needs the primitive before `sundry.*` exists. Attributes present in only one input pass through unchanged. Values under the same key are folded from left to right with a callback:
+[`sundry.attrs.merge-with`](../src/attrs/merge-with.nix) merges a list of attrsets one level at a time. [bootstrap/merge-attrs.nix](../bootstrap/merge-attrs.nix) keeps a local copy of the same implementation, because the assembler needs the primitive before `sundry.*` exists. Attributes present in only one input pass through unchanged. When multiple inputs share a key, their values are folded from left to right with a callback:
 
 ```text
 path -> lhs -> rhs -> collision result
@@ -18,7 +18,7 @@ path -> lhs -> rhs -> collision result
 
 The base resolvers are `override`, `concat`, `no-conflict`, and `no-collision`.
 
-A conditional resolver either handles a collision or delegates it to the remaining resolver chain:
+A conditional resolver either handles a collision or delegates it to the rest of the resolver chain:
 
 ```text
 resolve-next -> path -> lhs -> rhs -> collision result
@@ -34,7 +34,7 @@ The conditional resolvers are `concat-lists`, `recursive`, and `dirs`. `sundry.a
 | `no-collision` | none; always throws |
 | `concat-lists` | two lists; otherwise delegates |
 | `recursive` | two attrsets; otherwise delegates |
-| `dirs` | classifies VFS node pairs; delegates leaf/leaf, recurses directory/directory, and throws for mixed or invalid pairs |
+| `dirs` | classifies VFS node pairs; delegates file/file, recurses directory/directory, and throws for mixed or invalid pairs |
 
 [`merge-fns.nix`](../src/attrs/merge-fns.nix) exposes permutations of conditional resolvers followed by a base resolver under `sundry.attrs.merge`. For example:
 
@@ -54,11 +54,11 @@ Every conditional resolver exported under `sundry.attrs.merge-resolvers` partici
 
 | collision | result |
 |---|---|
-| leaf / leaf | delegate the complete leaf nodes to `resolve-next` |
+| file / file | delegate the complete file nodes to `resolve-next` |
 | directory / directory | recursively merge their children |
-| leaf / directory | throw a structural collision error |
+| file / directory | throw a structural collision error |
 | invalid node / any node | throw the `sundry.vfs.node.halt` validation error |
 
-Resolvers run only for collisions. A unique branch passes through unchanged, so `dirs` validates only nodes relevant to the merge rather than validating both complete input trees.
+Resolvers run only for collisions. A unique branch passes through unchanged, so `dirs` validates only nodes relevant to the merge rather than both complete input trees.
 
-Delegation gives the remaining resolver chain control over leaf collisions. A chain containing `dirs.recursive` may deliberately re-enter leaf attrsets after `dirs` delegates them.
+Delegation gives the remaining resolver chain control over file collisions. A chain containing `dirs.recursive` may deliberately re-enter file attrsets after `dirs` delegates them.

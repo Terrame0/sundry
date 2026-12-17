@@ -13,6 +13,7 @@ in rec {
     # - (that will break on invalid file names)
     (lib.filter (path: lib.hasSuffix ".nix" (baseNameOf path)))
     (map (module-path: {
+      origin = module-path;
       path = lib.pipe module-path [
         toString
         (lib.removeSuffix ".nix")

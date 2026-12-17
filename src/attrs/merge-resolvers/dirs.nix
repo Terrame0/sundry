@@ -4,15 +4,15 @@
   ...
 }: rec {
   dirs = resolve-next: path: acc-value: value: let
-    nodes-are-leaves = map (sundry.vfs.node.halt path) [value acc-value];
+    nodes-are-files = map (sundry.vfs.node.halt path) [value acc-value];
   in
-    # -- first we handle a leaf/leaf collision (both are leaves)
-    if lib.all lib.id nodes-are-leaves
+    # -- first we handle a file/file collision (both are files)
+    if lib.all lib.id nodes-are-files
     then resolve-next path acc-value value
-    # -- then, with leaf/leaf handled, 'any' distinguishes a leaf/dir collision
-    # - (one is a leaf, one is a directory) from dir/dir
-    else if lib.any lib.id nodes-are-leaves
-    then throw "there is a directory to leaf collision at ${sundry.str.pretty path}"
+    # -- then, with file/file handled, 'any' distinguishes a file/dir collision
+    # - (one is a file, one is a directory) from dir/dir
+    else if lib.any lib.id nodes-are-files
+    then throw "there is a directory to file collision at ${sundry.str.pretty path}"
     else sundry.attrs.merge-with (next-path: dirs resolve-next (path ++ next-path)) [acc-value value];
 
   tests = {
@@ -49,8 +49,8 @@
         };
       }
     ];
-    leaf-leaf = [
-      # -- both are leaves
+    file-file = [
+      # -- both are files
       (sundry.attrs.merge.dirs.override [
         {
           A = {
@@ -86,8 +86,8 @@
       ]))
       true
     ];
-    dir-leaf-collision = [
-      # -- directory to leaf collision
+    dir-file-collision = [
+      # -- directory to file collision
       (sundry.does-throw (sundry.attrs.merge.dirs.override [
         {
           A = {

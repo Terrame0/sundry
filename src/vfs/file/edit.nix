@@ -28,7 +28,7 @@
       }).text
       "ABC"
     ];
-    authors-opaque-leaf = [
+    authors-opaque-file = [
       (edit (text: text + "!") {origin = fixtures-dir + "/vfs-test-dir/test-files/A.txt";}).text
       "contents of A.txt!"
     ];

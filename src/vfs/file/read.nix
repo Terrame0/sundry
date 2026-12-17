@@ -28,7 +28,7 @@
       })
       "ABC"
     ];
-    # -- reading a leaf must not touch unrelated lazy payloads
+    # -- reading a file must not touch unrelated lazy payloads
     does-not-force-expr = [
       (read {
         origin = fixtures-dir + "/vfs-test-dir/test-files/A.txt";

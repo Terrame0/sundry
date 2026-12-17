@@ -16,7 +16,7 @@
         else removeAttrs attrs [key];
 
   tests = {
-    nested-leaf = [
+    nested-node = [
       (remove-at ["A" "B" "C"] {
         A = {
           B = {

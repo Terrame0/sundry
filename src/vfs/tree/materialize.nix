@@ -12,7 +12,7 @@
         dir = sundry.vfs.path.get.str (lib.init path);
         file = sundry.vfs.path.get.basename path;
         src =
-          if sundry.vfs.node.is-opaque path node
+          if sundry.vfs.node.is-opaque node
           then sundry.path.to-store-sanitize node.origin
           else
             lib.pipe path [
@@ -51,9 +51,10 @@
   tests = let
     fixture-tree = sundry.vfs.tree.from-src (fixtures-dir + "/vfs-test-dir/test-files");
     authored-tree =
-      sundry.vfs.tree.merge
-      fixture-tree
-      (sundry.vfs.file.from-text ["=" "authored.txt"] "authored");
+      sundry.vfs.tree.insert
+      ["=" "authored.txt"]
+      (sundry.vfs.file.from-text "authored")
+      fixture-tree;
     result = materialize "test-dir" authored-tree;
     lazy-tree = {
       "A.txt" = {

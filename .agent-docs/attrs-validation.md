@@ -24,7 +24,7 @@ sundry.attrs.compare { A.B = 1; C = 2; } { A = 0; D = 3; }
 # missing.D = 3
 ```
 
-`compare` recurses through every attrset shared by `val` and `ref`. `compare-until halt` exposes an early-stop predicate: when `halt ref-value` is true, the complete `val` subtree and corresponding `ref` subtree are treated as one terminal pair.
+`compare` recurses through every attrset shared by `val` and `ref`. `compare-until halt` adds an early-stop predicate: when `halt ref-value` is true, the complete `val` subtree and the corresponding `ref` subtree are treated as one terminal pair.
 
 ## Validation attribute specs
 
@@ -54,9 +54,9 @@ A terminal attribute spec is either `{}` or an attrset containing `check` or `de
 | `desc` | required when `check` is about to run; used in the failure message |
 | `nullable` | when true, `null` passes before `desc` is required or `check` is called |
 
-An empty spec `{}` therefore means “required, any value”. A field without `default` is required. A spec containing only `desc` or `nullable` is interpreted as a template branch and is invalid once its scalar fields are examined.
+An empty spec `{}` therefore means “required, any value”. A field without `default` is required. A spec containing only `desc` or `nullable` is interpreted as a template branch and becomes invalid once its scalar fields are examined.
 
-`check` and `default` are structural markers, not ordinary nested field names: an attrset containing either is classified as one attribute spec and cannot simultaneously describe child template fields.
+`check` and `default` are structural markers, not ordinary nested field names. An attrset containing either is classified as one attribute spec and cannot simultaneously describe child template fields.
 
 Defaults form a lazy fixed point over the completed result. Each default function receives that result as its argument, so it can refer to supplied fields and to other defaults regardless of their template position. The function is called only when its field is absent from the input. Cyclic default dependencies fail when the cycle is forced.
 

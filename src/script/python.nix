@@ -21,7 +21,7 @@
     ];
     dependencies = python-deps pkgs.python3Packages;
     project-config =
-      sundry.vfs.file.from-text ["pyproject.toml"]
+      sundry.vfs.file.from-text
       # -- 'only-include' disables hatchling's
       # - '<pname>/__init__.py' heuristic and
       # - packages the source tree as-is
@@ -40,7 +40,7 @@
       '';
     build-tree = lib.pipe src [
       sundry.vfs.tree.from-src
-      (sundry.vfs.tree.merge project-config)
+      (sundry.vfs.tree.insert ["pyproject.toml"] project-config)
       (sundry.vfs.tree.materialize pname)
     ];
   in

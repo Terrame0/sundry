@@ -21,7 +21,7 @@ A directory without `__init__.py`, such as `src/`, is still importable as a name
 
 `entrypoint` is resolved relative to `source` and converted to a dotted module path: `src/main.py` becomes `src.main` (`sundry.vfs.path.set.ext ""` followed by `sundry.str.join-with "."`). It goes into `[project.scripts]` as `<pname> = "<module>:<entrypoint-fn>"`.
 
-The entry point does not affect file layout. Whatever layout the tree has, the entry module's own imports resolve from the wheel root, so a sibling of `src/main.py` must be imported as `from . import hello` or `import src.hello`, not `import hello`.
+The entry point does not affect file layout. Whatever layout the tree has, the entry module's own imports resolve from the wheel root. A sibling of `src/main.py` must therefore be imported as `from . import hello` or `import src.hello`, not `import hello`.
 
 ## Layouts
 
@@ -36,7 +36,7 @@ A `src`-directory layout with top-level imports requires collapsing the prefix, 
 
 ## Dependencies
 
-Two axes, with different mechanisms:
+The two arguments use different mechanisms:
 
 | argument | what it is | how it reaches the program |
 |---|---|---|
@@ -45,4 +45,4 @@ Two axes, with different mechanisms:
 
 Write `python-deps = py: [py.click]`, not `python-deps = ["click"]`. `runtime-deps` takes plain packages: `runtime-deps = [pkgs.cowsay]`.
 
-`python-deps` needs no `PATH` work — an import is resolved through the `site` path baked into the wrapper, so it works even under `env -i`. A binary is different: without `runtime-deps` the program only finds what the calling environment happens to have on `PATH`, which makes the package non-hermetic. Both behaviours are locked by tests that run under `env -i`.
+`python-deps` needs no `PATH` work. An import is resolved through the `site` path baked into the wrapper, so it works even under `env -i`. A binary is different: without `runtime-deps`, the program finds only what the calling environment happens to have on `PATH`, which makes the package non-hermetic. Tests running under `env -i` lock both behaviours.

@@ -22,7 +22,7 @@ in
             {
               inherit name;
               data = {
-                source = lib.removePrefix (toString flake-dir + "/") (toString module.path);
+                source = lib.removePrefix (toString flake-dir + "/") (toString module.origin);
                 expected = pretty expected;
                 got = pretty got;
               };

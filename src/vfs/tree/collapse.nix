@@ -14,7 +14,7 @@
       (sundry.vfs.tree.collapse (path: node: sundry.vfs.file.read node) fixture-tree)
       ["contents of C.txt" "contents of A.txt" "contents of B.txt"]
     ];
-    malformed-leaf = [
+    malformed-file = [
       (sundry.does-throw
         (sundry.vfs.tree.collapse (path: node: node) {A = {junk = "abc";};}))
       true
