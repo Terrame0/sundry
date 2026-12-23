@@ -1,12 +1,6 @@
-let expr = '
-let
-    nixpkgs = builtins.getFlake "nixpkgs";
-    pkgs = import nixpkgs {};
-in
-    (import ./tests.nix) { inherit pkgs; inherit (pkgs) lib; }
-'
-
-^nix eval --impure --json --show-trace --expr $expr
+(^nix eval
+--expr 'import ./tests.nix {}'
+--impure --json --show-trace)
 | from json
 | select name data
 | update data { select source expected got }
