@@ -1,7 +1,4 @@
-{
-  sundry,
-  ...
-}: rec {
+{sundry, ...}: rec {
   overwrite = lhs: rhs:
     (removeAttrs lhs ["text" "origin" "expr"]) // rhs;
 
