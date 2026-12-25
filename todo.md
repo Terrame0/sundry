@@ -1,3 +1,6 @@
 - [ ] add an error function that forms messages based on module path
 - [ ] do a comment and error message audit (grep all '# --' / 'throw' entries and trim overly verbose ones)
 - [ ] switch to lib.runTests just to be more consistent
+- [ ] decide what to do with '*-shallow' traversal fn variants
+- [ ] rename 'vfs.tree.get-relative-to' to something that makes more sense
+- [ ] wrap the test runner script in a package to expose it via a flake output

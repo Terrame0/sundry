@@ -9,9 +9,6 @@ in rec {
     else if has-nixpkgs
     then builtins.warn "using system 'nixpkgs' in impure evaluation mode" impure-pkgs
     else throw "attribute 'pkgs' missing, pass 'pkgs' to the library import statement";
-  lib =
-    if args ? lib
-    then args.lib
-    else pkgs.lib;
+  lib = args.lib or pkgs.lib;
   config-override = args.config or {};
 }

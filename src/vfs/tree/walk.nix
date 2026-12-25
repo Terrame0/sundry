@@ -10,7 +10,7 @@
 
   walk-within-tag = expr-fn:
     sundry.attrs.walk-matched-until
-    (path: node: sundry.boolean.expr expr-fn node.tag-list)
+    (path: file: sundry.boolean.expr expr-fn file.tag-list)
     sundry.vfs.node.halt;
 
   tests = let
@@ -21,7 +21,7 @@
     ];
   in {
     walked-tree = [
-      (sundry.vfs.tree.walk (path: node: {text = "walked ${sundry.vfs.file.read node}";}) fixture-tree)
+      (sundry.vfs.tree.walk (path: file: {text = "walked ${sundry.vfs.file.read file}";}) fixture-tree)
       {
         "A.txt" = {text = "walked contents of A.txt";};
         "B.txt" = {text = "walked contents of B.txt";};
@@ -30,10 +30,10 @@
     ];
     within-tag = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.walk-within-tag
           (e: with e; tag {b = "1";})
-          (path: node: node // {text = "walked ${sundry.vfs.file.read node}";})
+          (path: file: file // {text = "walked ${sundry.vfs.file.read file}";})
           tags-tree))
       [
         "walked contents of H"
@@ -50,12 +50,12 @@
     malformed-file = [
       (sundry.does-throw
         (sundry.vfs.tree.walk
-          (path: node: {text = "walked ${sundry.vfs.file.read node}";})
+          (path: file: {text = "walked ${sundry.vfs.file.read file}";})
           {A = {junk = "abc";};}))
       true
     ];
     preserves-empty-directory = [
-      (sundry.vfs.tree.walk (path: node: node) {
+      (sundry.vfs.tree.walk (path: file: file) {
         A = {};
         B = {text = "b";};
       })

@@ -11,12 +11,12 @@
     fixture-tree = sundry.vfs.tree.from-src (fixtures-dir + "/vfs-test-dir/test-files");
   in {
     collapsed-texts = [
-      (sundry.vfs.tree.collapse (path: node: sundry.vfs.file.read node) fixture-tree)
+      (sundry.vfs.tree.collapse (path: file: sundry.vfs.file.read file) fixture-tree)
       ["contents of C.txt" "contents of A.txt" "contents of B.txt"]
     ];
     malformed-file = [
       (sundry.does-throw
-        (sundry.vfs.tree.collapse (path: node: node) {A = {junk = "abc";};}))
+        (sundry.vfs.tree.collapse (path: file: file) {A = {junk = "abc";};}))
       true
     ];
   };

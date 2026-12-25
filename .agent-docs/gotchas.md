@@ -12,11 +12,11 @@ Avoid it: use [`sundry.does-throw`](testing.md#does-throw-does-not-catch-everyth
 
 ## File recognition forces `text` unless `origin` is tested first
 
-Rule: keep the `origin` checks before the `text` check in [`is-file`](../src/vfs/node/is-file.nix).
+Rule: keep the `origin` checks before the `text` check in [`node.is.file`](../src/vfs/node/is/file.nix).
 
 Why: `builtins.isString text` forces `text` to weak head normal form. `sundry.vfs.node.halt` is the `halt` of every VFS traversal, including structure-only ones such as [`path-strs`](../src/vfs/tree/path-strs.nix) and the [`dirs`](../src/attrs/merge-resolvers/dirs.nix) merge resolver. Because `||` short-circuits, testing `origin` first recognizes a file from its path/string/derivation literal and never evaluates `text`. This keeps those traversals from being a forcing point, whether `text` is an in-memory literal or a thunk that `edit` produced.
 
-Avoid it: do not reorder the disjunction to test `text` first, and do not add a construction-time type check on `text` to a builder such as [`from-text`](../src/vfs/file/from-text.nix). Any `assert lib.isString text` forces `text` at assembly. The file type gate is [`is-file`](../src/vfs/node/is-file.nix); leave validation to the classifier. Ingest never attaches `text`, so the only `text` in a tree is authored content.
+Avoid it: do not reorder the disjunction to test `text` first, and do not add a construction-time type check on `text` to a builder such as [`from-text`](../src/vfs/file/from-text.nix). Any `assert lib.isString text` forces `text` at assembly. The file type gate is [`node.is.file`](../src/vfs/node/is/file.nix); leave validation to the classifier. Ingest never attaches `text`, so the only `text` in a tree is authored content.
 
 The trade-off: without the assert, `tree.place ["A"] (from-text {})` builds `{A = {text = {};};}`, which the node model classifies as a **directory**, not a malformed file (see [data-model.md](data-model.md)). The classifier rejects scalar non-string `text`, but an attrset-shaped one becomes a directory.
 
@@ -96,29 +96,29 @@ Why: a directory node's attribute names become path segments directly, and `..` 
 
 Avoid it: go through [from-str](../src/vfs/path/from-str.nix), which rejects `""`, `.`, `..`, and `/`, or call [`sundry.vfs.path.validate`](../src/vfs/path/validate.nix) on a list you assembled yourself. [materialize](../src/vfs/tree/materialize.nix) re-validates every file path before it becomes a command.
 
-## A symlink anywhere under a root aborts the whole ingest
+## A symlink anywhere under a root stays in the tree
 
-Rule: do not point [from-src](../src/vfs/tree/from-src.nix) at a tree containing links, and do not keep a link fixture inside a directory that a test ingests wholesale.
+Rule: do not keep a link fixture inside a directory that a test ingests wholesale, and expect its links to survive as origins.
 
-Why: `tree.from-src` skips non-regular entries with a warning, so a link below the ingested directory is silently absent from the tree. That makes "ingest the repository root" a fragile test: one symlink fixture anywhere below it changes the expected result. The `get-relative-to` tests therefore root at `flake-dir + "/src"` rather than the flake root.
+Why: `tree.from-src` places every non-directory entry, including symlinks, so a link below the ingested directory is present in the tree with `origin` pointing at the link. That makes "ingest the repository root" a fragile test: one symlink fixture anywhere below it changes the tree. The `get-relative-to` tests therefore root at `flake-dir + "/src"` rather than the flake root. Structure-only stages pass the symlink through; `read` and `load-nix` reject it as not readable/importable, and `materialize` dereferences a file link or rejects a directory link.
 
-Avoid it: ingest the narrowest directory that has what you need, and keep link fixtures in a tree that only the non-regular-entry test touches.
+Avoid it: ingest the narrowest directory that has what you need, and keep link fixtures in a tree that only the symlink tests touch.
 
 ## Nushell's builtin `cp` exits `0` when a link dangles
 
 Rule: do not read a success from nu's builtin `cp` as "the file arrived" when the source may be a link.
 
-Why: the builtin prints `nu: cp-error-cannot-stat` for a dangling link and `Too many levels of symbolic links` for a cyclic one, and in both cases exits `0`. A missing regular path exits `1`. A builder that trusts the exit code then succeeds with the file absent. In the measured case, the output directory came out empty and the derivation was accepted as valid. `materialize` uses the builtin and so inherits this issue, which is harmless only because ingest rejects every symlink: a tree from [from-src](../src/vfs/tree/from-src.nix) holds no link. The reachable case is a hand-built file whose store-resident `origin` is itself a broken link. A working-copy one fails earlier, inside `to-store-str`.
+Why: the builtin prints `nu: cp-error-cannot-stat` for a dangling link and `Too many levels of symbolic links` for a cyclic one, and in both cases exits `0`. A missing regular path exits `1`. A builder that trusts the exit code then succeeds with the file absent. In the measured case, the output directory came out empty and the derivation was accepted as valid. `materialize` uses the builtin and inherits this issue, and now [tree.from-src](../src/vfs/tree/from-src.nix) preserves symlinks, so a broken store-resident link in a source tree reaches it. A working-copy one fails earlier, inside `to-store-sanitize`.
 
 Avoid it: if a tree can carry link origins, copy with `^${pkgs.coreutils}/bin/cp -L -- …` instead, which exits non-zero for both cases. Note that `builtins.toFile` refuses a script embedding that path, because the content would reference a derivation; such a script needs `pkgs.writeText`.
 
 ## `readFile` follows symlinks and its failures are uncatchable
 
-Rule: never decide "not a directory, therefore a regular file" before reading; and never assume a hand-built `origin` names a regular file.
+Rule: never call `builtins.readFile` on an unchecked `origin`; route through `sundry.vfs.file.read`.
 
 Why: `builtins.readFile` dereferences a symlink, so reading an opaque file that is a link yields its target's bytes. When the link does not resolve, the error names the **target**, not the link (`path '/…/nowhere' does not exist`), and it is an evaluator error: neither `builtins.tryEval` nor [`sundry.does-throw`](../src/does-throw.nix) catches it. A link to a directory fails the same way. A fifo is worse: `readFile` opens it and blocks forever, so one `read` on a fifo hangs evaluation. Type probes are safe: `builtins.readFileType` and `builtins.readDir` are `lstat` and report a fifo as `unknown` without opening it (`readFileType` on a dangling link still returns `"symlink"`).
 
-Avoid it: [file.from-src](../src/vfs/file/from-src.nix) rejects `symlink` and `unknown` entries by `readFileType`, so an ingested file always has a byte stream and an explicit `sundry.vfs.file.read` is safe. A hand-built file can still point at a link: materialization dereferences it with `to-store-str`/`builtins.path` (working copy, resolved on the host) or `cp -L` (store-resident, resolved against siblings).
+Avoid it: [file.from-src](../src/vfs/file/from-src.nix) and [tree.from-src](../src/vfs/tree/from-src.nix) preserve links as origins, and [read](../src/vfs/file/read.nix) checks `file.is.readable` (regular origin or authored text) before calling `builtins.readFile`. [load-nix](../src/vfs/tree/load-nix.nix) checks `file.is.importable` before `import`. Materialization dereferences a file link with `to-store-sanitize`/`builtins.path` (working copy, resolved on the host) or `cp` (store-resident, resolved against siblings).
 
 ## Evaluation-time copies register no references
 
@@ -126,7 +126,7 @@ Rule: do not preserve a symlink to `/nix/store/…` in a tree copied by `builtin
 
 Why: those copies are fixed-output objects, so Nix stores their bytes without scanning them for store paths. A tree containing `link -> /nix/store/…-foo/bin/foo` gets `references = []` and `deriver = null`; collecting `foo` leaves a dangling link. A derivation output *is* scanned, so the same link in a `runCommand` result creates a reference and holds `foo` alive. The copy is byte-identical either way, which makes the difference invisible until a GC run.
 
-Avoid it: never rely on a preserved link for a dependency. Ingest rejects links, and materialization dereferences a hand-built one, so the output holds bytes and needs no reference. If a pipeline copies a tree at evaluation time for some other reason, dereference there too or accept that the link holds nothing alive.
+Avoid it: never rely on a preserved link for a dependency. Ingest preserves links as origins, but materialization dereferences them, so the output holds bytes and needs no reference. If a pipeline copies a tree at evaluation time for some other reason, dereference there too or accept that the link holds nothing alive.
 
 ## Authored `text` silently outranks `origin`
 
@@ -142,11 +142,11 @@ Rule: never materialize a single `.nix` file with `builtins.path` / interpolatio
 
 Why: `import` resolves a relative import such as `import ./b.nix` against the importing file's own directory. A per-file `builtins.path { path = ./a.nix; name = "a.nix"; }` lands the copy in the store root, so `./b.nix` is looked up beside the store object: `error: 'b.nix' is too short to be a valid store path`. The tree-level copy from [materialize](../src/vfs/tree/materialize.nix) keeps siblings together and is unaffected.
 
-Avoid it: keep tree-structured sources as path values and let [`tree.materialize`](../src/vfs/tree/materialize.nix) copy the whole tree, or copy a whole directory (`builtins.path { path = ./dir; }`). [`to-store-str`](../src/path/to-store-str.nix) leaves a path already inside the store in place. The result is a context-carrying string pointing at its top-level store object, without copying, so it never breaks relative imports for store-resident files; it copies only paths outside the store. A store-prefixed **string** is returned unchanged, except that a context-free one gains the same context on its store root. A string that already carries context passes through untouched, so an unbuilt derivation output is not forced; `appendContext` checks that its path exists or can be substituted. A **derivation** is coerced with `toString` to its output path, whose context names the `.drv` and its `out` output; that also does not force the build. [`store-root`](../src/path/store-root.nix) returns that top-level object (`/nix/store/<hash>-name`) and [`strip-store`](../src/path/strip-store.nix) returns the path relative to it (`/src/f.nix`).
+Avoid it: keep tree-structured sources as path values and let [`tree.materialize`](../src/vfs/tree/materialize.nix) copy the whole tree, or copy a whole directory (`builtins.path { path = ./dir; }`). [`to-store-sanitize`](../src/path/to-store-sanitize.nix) accepts a path, which `builtins.path` copies into the store under a sanitized basename, or a derivation, which is coerced with `toString` without forcing the build; plain strings are rejected. [`store-root`](../src/path/store-root.nix) returns the top-level store object (`/nix/store/<hash>-name`) and [`strip-store`](../src/path/strip-store.nix) returns the path relative to it (`/src/f.nix`).
 
 This is why [`file.from-src`](../src/vfs/file/from-src.nix) stores its `fs-path` unchanged instead of normalizing `origin` to a store string. `origin` is the exact value [`load-nix-with`](../src/vfs/tree/load-nix.nix) feeds to `import`, so a per-file copy there would turn every relative import in a loaded `.nix` into the error above. Normalizing `origin` at construction time plants a mine under the loader; the raw path keeps the tree intact until a stage that legitimately copies it whole.
 
-Opaque materialization is not affected the same way, because it dereferences a hand-built link instead of preserving it. `builtins.path` on a single symlink follows it, and `cp -L` follows a store-resident one against its siblings in the same store object. A preserved link, by contrast, would dangle.
+Opaque materialization is not affected the same way, because it copies the whole tree into one store object and dereferences link origins instead of preserving them. `builtins.path` on a single symlink follows it, and `cp` follows a store-resident one against its siblings in the same store object. A preserved link, by contrast, would dangle.
 
 ## `vfs.tree.get-relative-to` needs the root the tree was built from
 
@@ -162,9 +162,9 @@ Avoid it: build the query from the same root you pass, and use `root + "/relativ
 
 ## `origin` accepts a derivation, and external stages rely on it
 
-Rule: do not narrow the accepted `origin` types to what `sundry`'s own constructors produce; `is-file` must keep accepting a derivation.
+Rule: do not narrow the accepted `origin` types to what `sundry`'s own constructors produce; `node.is.file` must keep accepting a derivation.
 
-Why: the node contract is public, and downstream pipelines build derivation origins themselves. [`file.from-src`](../src/vfs/file/from-src.nix) emits a path or string origin, but [`materialize`](../src/vfs/tree/materialize.nix) drops `text`, and a later [`reform`](../src/vfs/tree/reform.nix) can set `origin` to a build derivation, producing a derivation-only file. Dropping `lib.isDerivation origin` from [is-file](../src/vfs/node/is-file.nix) makes such a node neither file nor directory. `sundry.vfs.node.halt` then throws (`... is neither a file nor a directory`) on a tree that previously worked.
+Why: the node contract is public, and downstream pipelines build derivation origins themselves. [`file.from-src`](../src/vfs/file/from-src.nix) emits a path or string origin, but [`materialize`](../src/vfs/tree/materialize.nix) drops `text`, and a later [`reform`](../src/vfs/tree/reform.nix) can set `origin` to a build derivation, producing a derivation-only file. Dropping `lib.isDerivation origin` from [node.is.file](../src/vfs/node/is/file.nix) makes such a node neither file nor directory. `sundry.vfs.node.halt` then throws (`... is neither a file nor a directory`) on a tree that previously worked.
 
 Avoid it: treat a node with a derivation `origin` as a file. When auditing which types a field may hold, check external consumers, not only the in-repo constructors; a library's field contract outlives the call sites visible here.
 

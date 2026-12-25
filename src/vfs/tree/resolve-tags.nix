@@ -28,14 +28,14 @@
 
   resolve-tags =
     sundry.vfs.tree.reform
-    (path: node:
-      if node ? tag-list
+    (path: file:
+      if file ? tag-list
       then throw "vfs.tree.resolve-tags: node at ${sundry.str.pretty path} already has a 'tag-list' attribute"
       else
         with config.vfs.tags; {
           path = sundry.vfs.path.strip-tags path;
           value =
-            node
+            file
             // {
               tag-list = map (dir:
                 lib.pipe dir [

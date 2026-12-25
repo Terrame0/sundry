@@ -7,7 +7,7 @@ This document describes how a VFS tree becomes a store object that a builder can
 | file state | action |
 |---|---|
 | authored (`text`) | write the string |
-| opaque (`origin`) | copy the file, dereferencing a hand-built symlink origin |
+| opaque (`origin`) | copy the file, dereferencing a symlink origin |
 
 The branch is presence-based (`node ? text`), so there is no heuristic. An authored file outranks its own `origin`, which is what makes `edit` reliable.
 
@@ -19,10 +19,10 @@ The result is `{ drv, tree }`: the store object and a VFS index whose files are 
 
 Each opaque file is copied independently, and each authored file is written independently. The copy does not need the enclosing tree, because no file depends on a sibling:
 
-- An out-of-store `origin` is normalized through [`to-store-str`](../src/path/to-store-str.nix) first, which calls `builtins.path` on that single path.
+- An out-of-store `origin` is normalized through [`to-store-sanitize`](../src/path/to-store-sanitize.nix) first, which calls `builtins.path` on that single path.
 - A store-resident `origin` becomes a string that keeps its store object alive: a path is converted, a string is returned unchanged, and a context-free string gains context on its store root. The builder copies it with the builtin `cp`.
 
-`-L` matters only for a hand-built file whose `origin` is a link, since ingest rejects links; see [Links that remain possible](#links-that-remain-possible).
+`cp` dereferences a symlink `origin`, which can come from ingest now that `tree.from-src` preserves links; see [Links that remain possible](#links-that-remain-possible).
 
 ## One strategy: build a tree
 
@@ -43,7 +43,7 @@ Transporting the plan as data rather than as shell text has two consequences:
 
 Authored content travels through `builtins.toFile`, so the derivation expression carries store paths instead of contents. `toFile` also registers its references correctly when content embeds a store path. The script goes through `toFile` as well, since it embeds no store path.
 
-The copy is nushell's builtin `cp`. It dereferences a file link and rejects a directory link, which matches the model: a file is a regular file. One property to know is that for a dangling or cyclic link the builtin reports the error and still exits `0`, so such a file would be dropped and the build would still succeed. That is unreachable from [tree.from-src](../src/vfs/tree/from-src.nix), which skips every symlink with a warning. It is only a hazard for a hand-built file whose store-resident `origin` is itself a broken link.
+The copy is nushell's builtin `cp`. It dereferences a file link and rejects a directory link, which matches the model: a file is a regular file. One property to know is that for a dangling or cyclic link the builtin reports the error and still exits `0`, so such a file would be dropped and the build would still succeed. That is reachable from [tree.from-src](../src/vfs/tree/from-src.nix), which preserves symlinks as origins; a working-copy dangling link fails earlier in `to-store-sanitize`, while a store-resident broken link is silently dropped. A fifo `origin` can also make `cp` block.
 
 Opaque bytes are copied and authored bytes are written. The executable bit comes from the source the same way it would from a plain `cp`.
 
@@ -93,29 +93,28 @@ Per-file derivations pay off only when consumers depend on individual files rath
 
 Fixed-output copies are not scanned for store paths, so a preserved link to `/nix/store/…` registers no dependency and does not hold its target from garbage collection. A derivation output is scanned. Dereferencing makes the question moot: the bytes are self-contained.
 
-## Non-regular entries are rejected at ingest
+## Non-regular entries are not rejected at ingest
 
-`builtins.readFileType` reports four kinds: `regular`, `directory`, `symlink`, and `unknown`, where `unknown` is the catch-all for fifo, socket, and device. The check sits in the primitive, [file.from-src](../src/vfs/file/from-src.nix): it accepts only `regular` and throws for the rest, naming the VFS path and the kind. [tree.from-src](../src/vfs/tree/from-src.nix) checks the kind too, but skips non-regular entries with a warning instead of rejecting the whole tree.
+`builtins.readFileType` reports four kinds: `regular`, `directory`, `symlink`, and `unknown`, where `unknown` is the catch-all for fifo, socket, and device. Ingest does not classify: [file.from-src](../src/vfs/file/from-src.nix) records `origin` without touching the filesystem, and [tree.from-src](../src/vfs/tree/from-src.nix) places every non-directory entry, including links and special files.
 
-A fifo, socket, or device is rejected because there is nothing to represent: the store carries regular files and directories, so such an entry has no bytes to copy and no shape to store. Deferring it is also the worst option: `cp` opens a fifo and waits forever, and `builtins.readFile` does the same.
+The regular-file check lives where bytes are consumed: [read](../src/vfs/file/read.nix) uses `file.is.readable` and [load-nix](../src/vfs/tree/load-nix.nix) uses `file.is.importable`, both requiring `readFileType origin == "regular"` before opening the file. `materialize` does not validate; copying is its consumer boundary, and the consequences of a non-regular `origin` belong to the caller:
 
-A link is rejected for a stronger reason. `builtins` has no `readlink`, so eval cannot see where it points, and every alternative breaks the contract:
-
-| option | why not |
+| entry | effect in materialize |
 |---|---|
-| dereference | a relative target can point above the root and an absolute one names mutable host state, so the same tree yields different bytes on different machines |
-| preserve | the output is meant to be self-contained bytes; a pointer keeps it dependent on a context that can disappear |
-| keep as a node | the file then has no byte stream, and a later `read` or copy fails on it |
+| fifo, socket, device | `cp` opens a fifo and waits forever; sockets/devices fail at copy |
+| symlink to regular file | `cp` dereferences it; working-copy links are frozen by `builtins.path`, store links resolve against siblings |
+| symlink to directory | `cp` rejects it with an error |
+| dangling or cyclic link | working-copy fails in `to-store-sanitize`; store-resident is **dropped silently** with exit `0` |
 
-Rejection is free: `readFileType` is `lstat`, so no file is opened and no store copy is made.
+A link cannot be preserved in the output: the store carries bytes, and a pointer would depend on a context that may disappear. Dereferencing imports the target's bytes, which is why the rejection at `read`/`load-nix` exists and why materializing a link is the caller's choice.
 
 ## Links that remain possible
 
-A hand-built file can carry an `origin` that is a link, since ingest is not the only producer. The builtin `cp` dereferences a file link, and the consequences belong to the caller:
+Links can come from ingest now, not only from hand-built files. The builtin `cp` dereferences a file link, and the consequences belong to the caller:
 
-- `to-store-str` follows a working-copy link and freezes the target's current bytes, so a link to `/etc/hostname` snapshots host state; a store-resident link to such a path fails in the sandbox instead.
-- A working-copy dangling link fails in `to-store-str` naming the target, uncatchably.
-- A store-resident dangling or cyclic link is **dropped silently**: the builtin prints the error and exits `0`, so the build succeeds without the file. A file is expected to be a regular file, and ingest guarantees that.
+- `to-store-sanitize` calls `builtins.path` on a working-copy path, which follows a link and freezes the target's current bytes, so a link to `/etc/hostname` snapshots host state; a store-resident link to such a path fails in the sandbox instead.
+- A working-copy dangling link fails in `to-store-sanitize` naming the target, uncatchably.
+- A store-resident dangling or cyclic link is **dropped silently**: the builtin prints the error and exits `0`, so the build succeeds without the file.
 - Duplicated content is accepted; the store is content-addressed, so `libfoo.so -> libfoo.so.1` costs size, not correctness.
 
 ## Current implementation
@@ -124,9 +123,9 @@ A hand-built file can carry an `origin` that is a link, since ingest is not the 
 
 - it collapses the tree into one JSON record per file and rebuilds `tree` from those records, so empty branches disappear, every file is opaque, and `tag-list` is the only field carried over;
 - it validates every path with [`path.validate`](../src/vfs/path/validate.nix) before the record is made, so `..` and `/` cannot reach the builder;
-- non-regular entries never reach it from ingest; [file.from-src](../src/vfs/file/from-src.nix) rejects them by `readFileType`;
-- it normalizes an out-of-store `origin` through [`to-store-str`](../src/path/to-store-str.nix) before the copy;
-- a hand-built link is dereferenced in both the working-copy path and the builder path;
+- ingest may pass non-regular origins through; materialize does not validate them;
+- it normalizes an out-of-store `origin` through [`to-store-sanitize`](../src/path/to-store-sanitize.nix) before the copy;
+- a link origin is dereferenced in both the working-copy path and the builder path;
 - authored content goes through `builtins.toFile`, so the plan carries a store path and the bytes never enter the derivation expression;
 - names travel as JSON and are joined with `path join`; no shell quoting exists in this path.
 

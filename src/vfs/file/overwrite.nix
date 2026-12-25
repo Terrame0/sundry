@@ -1,6 +1,5 @@
 {sundry, ...}: rec {
-  overwrite = lhs: rhs:
-    (removeAttrs lhs ["text" "origin" "expr"]) // rhs;
+  overwrite = lhs: rhs: (removeAttrs lhs ["text" "origin" "expr"]) // rhs;
 
   tests = {
     replaces-text-keeps-tags = [

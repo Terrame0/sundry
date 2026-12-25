@@ -10,7 +10,7 @@
 
   reform-within-tag = expr-fn:
     sundry.attrs.reform-matched-until
-    (path: node: sundry.boolean.expr expr-fn node.tag-list)
+    (path: file: sundry.boolean.expr expr-fn file.tag-list)
     sundry.vfs.node.halt;
 
   tests = let
@@ -21,11 +21,11 @@
     ];
   in {
     reformed-fixture = [
-      (sundry.vfs.tree.reform (path: node: {
+      (sundry.vfs.tree.reform (path: file: {
           path = [(lib.last path)];
           value = {
             path = sundry.vfs.path.get.str path;
-            text = "reformed ${sundry.vfs.file.read node}";
+            text = "reformed ${sundry.vfs.file.read file}";
           };
         })
         fixture-tree)
@@ -46,12 +46,12 @@
     ];
     within-tag = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.reform-within-tag
           (e: with e; tag {b = "1";})
-          (path: node: {
+          (path: file: {
             path = [(lib.last path)];
-            value = node // {text = "reformed ${sundry.vfs.file.read node}";};
+            value = file // {text = "reformed ${sundry.vfs.file.read file}";};
           })
           tags-tree))
       [
@@ -69,9 +69,9 @@
     malformed-file = [
       (sundry.does-throw
         (sundry.vfs.tree.reform
-          (path: node: {
+          (path: file: {
             path = [(lib.last path)];
-            value = node;
+            value = file;
           })
           {A = {junk = "abc";};}))
       true

@@ -1,6 +1,14 @@
-{fixtures-dir, ...}: rec {
+{
+  fixtures-dir,
+  sundry,
+  ...
+}: rec {
   read = file:
-    if file ? text
+    if !sundry.vfs.node.is.file file
+    then throw "vfs.file.read: the input is not a file"
+    else if !sundry.vfs.file.is.readable file
+    then throw "vfs.file.read: the file is not readable"
+    else if file ? text
     then file.text
     else builtins.readFile file.origin;
 
@@ -39,6 +47,11 @@
     forces-authored-text = [
       (builtins.tryEval (builtins.seq (read {text = throw "text was forced";}) true)).success
       false
+    ];
+    throws-on-non-file = [(sundry.does-throw (read {A = {};})) true];
+    throws-on-unreadable = [
+      (sundry.does-throw (read {origin = fixtures-dir + "/vfs-test-dir/symlinks/B";}))
+      true
     ];
   };
 }

@@ -1,9 +1,9 @@
 {sundry, ...}: rec {
   strip-tags =
     sundry.vfs.tree.reform
-    (path: node: {
+    (path: file: {
       path = sundry.vfs.path.strip-tags path;
-      value = removeAttrs node ["tag-list"];
+      value = removeAttrs file ["tag-list"];
     });
 
   tests = let

@@ -2,7 +2,7 @@
 
 The VFS model was built around text documents: a file carries `text` in memory, and `origin` records where it came from. That supports eval-time selection and rewriting, but it is not a filesystem model.
 
-The stories below describe a contract that separates the two roles. Ingest is **opaque**: `from-src` records `origin` and opens nothing. `text` exists only when a file is **authored**, and `edit` is its sole producer. The presence of `text` therefore means "these bytes came from Nix and outrank `origin`", which lets materialization choose a branch without guessing. Reading is `sundry.vfs.file.read`, a function that returns a thunk and never stores it. Entry kind is not represented on the node; ingest rejects anything that is not a regular file or a directory.
+The stories below describe a contract that separates the two roles. Ingest is **opaque**: `from-src` records `origin` and opens nothing. `text` exists only when a file is **authored**, and `edit` is its sole producer. The presence of `text` therefore means "these bytes came from Nix and outrank `origin`", which lets materialization choose a branch without guessing. Reading is `sundry.vfs.file.read`, a function that returns a thunk and never stores it. Entry kind is not represented on the node or checked at ingest; regular-file checks belong to consumers of bytes (`read` and `load-nix`).
 
 These stories state the target model from a consumer's point of view. They define scope, not implementation order.
 
@@ -33,9 +33,9 @@ These stories state the target model from a consumer's point of view. They defin
 - Relative paths are computed against the given root, not the store or the working directory.
 - `origin` preserves the input type: a path argument produces a path, and a string produces a string.
 - Assembly lists the directory but **opens no file**. An imported file is opaque and holds only `origin`.
-- No content classification happens, so text, binaries, and every byte sequence short of NUL import through one code path. Entry kind is classified, but by `readFileType`, not by content.
+- No content classification happens, so text, binaries, and every byte sequence short of NUL import through one code path. Entry kind is not classified at ingest; `file.from-src` does not touch the filesystem and `tree.from-src` places every non-directory entry, including symlinks and special files.
 
-**Status: works**, with two stated limits — [file.from-src](../src/vfs/file/from-src.nix) records `origin` after confirming the location is a regular file, and [tree.from-src](../src/vfs/tree/from-src.nix) enumerates files and skips non-regular entries with a warning. Physical empty directories are not modelled (US-13), and non-regular entries are rejected by the file primitive (US-12, US-20).
+**Status: works** — [file.from-src](../src/vfs/file/from-src.nix) records `origin` unchanged, and [tree.from-src](../src/vfs/tree/from-src.nix) enumerates non-directory entries and keeps symlinks. Physical empty directories are not modelled (US-13). Consumers validate entry kind at the byte boundary (US-12, US-20).
 
 ### US-03 — Query structure without reading content
 
@@ -120,11 +120,11 @@ These stories state the target model from a consumer's point of view. They defin
 
 - A file with `origin` and no `text` is copied byte-for-byte.
 - Eval never calls `readFile` on that `origin`.
-- `origin` must be a path, a store path, or a derivation. A non-store string is either normalized through `to-store-str` or rejected with the file's path.
-- The copy is **per file**, which works because no file depends on a sibling. An out-of-store location is frozen by `to-store-str`/`builtins.path`, and a store location is copied straight from the store object.
+- `origin` must be a path or a derivation for materialization (`to-store-sanitize` rejects plain strings). An out-of-store path is frozen by `builtins.path`, and a store location or derivation is passed straight to the copy.
+- The copy is **per file**, which works because no file depends on a sibling.
 - `sundry.vfs.file.read` on such a file still decodes; `materialize` never does.
 
-**Status: works** — opaque files are copied without being read, and an out-of-store `origin` is normalized through [`to-store-str`](../src/path/to-store-str.nix) first. The copy is per file, which is sufficient because every file is an independent regular file.
+**Status: works** — opaque files are copied without being read, and an out-of-store `origin` is normalized through [`to-store-sanitize`](../src/path/to-store-sanitize.nix) first. The copy is per file, which is sufficient because every file is an independent entry.
 
 ### US-11 — Preserve the executable bit
 
@@ -136,16 +136,17 @@ These stories state the target model from a consumer's point of view. They defin
 
 **Status: works** — opaque files are copied from their source with the builtin `cp`, so an executable source arrives executable. Authored files are copied from a `toFile` store object and stay `0444`; that is the documented limitation of the authored branch.
 
-### US-12 — Symlinks are out of scope
+### US-12 — Symlinks survive as origins until bytes are consumed
 
-**As** a library user, **I want** a link in a source tree to be rejected rather than silently resolved, **so that** a tree's output depends only on the tree.
+**As** a library user, **I want** a link in a source tree to stay an origin through structure-only stages, and to be rejected or resolved only when bytes are actually used.
 
 - A VFS tree holds documents: bytes at a path. A link points to bytes elsewhere, and `builtins` exposes no `readlink`, so eval cannot learn where it points.
-- Dereferencing would spend the guarantee that the tree is a self-contained input. A relative link can point above the root; an absolute one names mutable host state. The same tree would then yield different bytes on different machines.
-- Preserving is not an option either: the output is a store object meant to carry bytes, and a pointer would keep it dependent on a context that may disappear.
-- A link is therefore not represented at any stage. Ingest rejects it (US-20), so `materialize` never sees one from a source tree.
+- `file.from-src` and `tree.from-src` therefore record the link path as `origin` without following it, just like any other entry. Structure-only transformations (`resolve-tags`, `filter`, `merge`, `reform`, …) pass it through unchanged.
+- `read` and `load-nix` reject a symlink origin through `file.is.readable` / `file.is.importable`, because `readFileType` reports `symlink` rather than `regular`. This also avoids unbounded or host-state-dependent reads.
+- `materialize` does not validate: the builtin `cp` dereferences a file link into its target's bytes and rejects a directory link. A relative link can point above the root, and an absolute one names mutable host state; those consequences belong to the caller that chose to materialize the tree.
+- Preserving a link in the output is not an option: the store object carries bytes, and a pointer would keep it dependent on a context that may disappear.
 
-**Status: works** — the ingest primitive, [file.from-src](../src/vfs/file/from-src.nix), accepts only an entry whose `readFileType` is `regular`. [tree.from-src](../src/vfs/tree/from-src.nix) enumerates files and skips non-regular entries with a warning. A hand-built file may still point at a link; `materialize` dereferences it as the caller's own input (see [materialize.md](materialize.md#links-that-remain-possible)).
+**Status: works** — [file.from-src](../src/vfs/file/from-src.nix) and [tree.from-src](../src/vfs/tree/from-src.nix) keep links as `origin` with no check; [read](../src/vfs/file/read.nix) and [load-nix](../src/vfs/tree/load-nix.nix) reject them through `is.readable` / `is.importable`; [materialize](../src/vfs/tree/materialize.nix) dereferences file links with `cp` (see [materialize.md](materialize.md#links-that-remain-possible)).
 
 ### US-13 — Empty directories are not part of the model
 
@@ -211,23 +212,24 @@ These stories state the target model from a consumer's point of view. They defin
 
 **As** a library author, **I want** traversals, merges, tag resolution, and path rewrites to accept opaque and authored files alike.
 
-- Both states are files: `is-file` accepts `{ origin }` and `{ text }`.
-- The state is presence-based: `text` present means authored and outranks `origin`; absent means opaque. `sundry.vfs.node.is-opaque` exposes that test.
+- Both states are files: `vfs.node.is.file` accepts `{ origin }` and `{ text }`.
+- The state is presence-based: `text` present means authored and outranks `origin`; absent means opaque. `sundry.vfs.file.is.opaque` exposes that test.
 - No heuristic distinguishes them, so `materialize` branches on `node ? text` and nothing else.
 - Structure-only operations never read, and `sundry.vfs.file.read` never stores what it reads.
 
-**Status: works** — [is-opaque](../src/vfs/node/is-opaque.nix) tests presence, ingest produces opaque files, and `materialize` branches on it.
+**Status: works** — [opaque](../src/vfs/file/is/opaque.nix) tests presence, ingest produces opaque files, and `materialize` branches on it.
 
-### US-20 — Fail on unrepresentable entries with their own path
+### US-20 — Reject non-regular origins at byte-consuming boundaries
 
-**As** a library user, **I want** an entry that cannot be represented to fail with the *entry's* path, **so that** one odd file does not abort or hang an unrelated import.
+**As** a library user, **I want** an origin that cannot be read or imported to fail before opening it, **so that** a fifo or directory does not block or abort unrelated evaluation.
 
 - `builtins.readFileType` reports four kinds: `regular`, `directory`, `symlink`, and `unknown`. `unknown` is the catch-all for fifo, socket, and device, which the evaluator cannot tell apart and does not need to.
-- The check lives in the primitive, [file.from-src](../src/vfs/file/from-src.nix), which accepts only `regular` and throws for the rest, naming the VFS path and the reported kind. [tree.from-src](../src/vfs/tree/from-src.nix) checks the kind too, but skips non-regular entries with a warning.
-- Classification is free: `readFileType` is `lstat`, so no file is opened and no store copy is made.
-- Reading an opaque file through `sundry.vfs.file.read` may still fail uncatchably, but only for the caller that asked; ingest can no longer produce the entries that hang it.
+- Ingest does not classify: [file.from-src](../src/vfs/file/from-src.nix) records `origin` and [tree.from-src](../src/vfs/tree/from-src.nix) keeps every non-directory entry, so symlinks and special files survive structure-only stages as origins.
+- `sundry.vfs.file.is.readable` gates `read` and `sundry.vfs.file.is.importable` gates `load-nix`; both require `readFileType origin == "regular"` (importable also requires an opaque file with an `origin`). The checks throw a descriptive error naming the VFS path or file kind.
+- `file.read` and `load-nix` run these checks lazily when the bytes are demanded, so assembling or traversing a tree does not query the filesystem.
+- `materialize` does not validate; copying is its consumer boundary and `cp` handles file links, rejects directory links, and may block on a fifo.
 
-**Status: works** — [file.from-src](../src/vfs/file/from-src.nix) throws `vfs.file.from-src: [ "B" ] is a 'symlink' entry; only a regular file can be ingested`.
+**Status: works** — [read](../src/vfs/file/read.nix) and [load-nix](../src/vfs/tree/load-nix.nix) reject non-regular origins via `is.readable` / `is.importable`.
 
 ### US-21 — Exclude unrepresentable metadata explicitly
 
@@ -276,7 +278,7 @@ Why it cannot be detection:
 - A build-time probe works: a `runCommand` compares `wc -c` with `tr -d '\0'`, read back via `readFile`, and returns `text` for an ELF-free script and `binary` for ELF. However, it is IFD: a build per file during evaluation, forbidden under `--pure-eval`, and invalidated by any content change.
 - Non-UTF-8 bytes are not a signal: Nix strings are byte strings and `\xff\xfe\x01` passes. The boundary is exactly the byte `0x00`.
 
-**Status: missing** — import still calls `readFile` on every entry. The target contract removes the question instead of answering it: opaque ingest makes classification unnecessary, and `sundry.vfs.file.read` makes decoding a local, explicit choice.
+**Status: works** — ingest records `origin` without reading or classifying, and `sundry.vfs.file.read` makes decoding a local, explicit choice.
 
 ### US-25 — Read without authoring
 
@@ -290,9 +292,9 @@ sundry.vfs.file.read :: file -> text
 - The returned thunk is never stored in the tree, so reading leaves the payload state unchanged.
 - A consumer that only inspects contents (filtering, templating, logging) can read a whole tree without promoting any file to authored.
 - The costs of decoding, chiefly a NUL abort, belong to the caller that asked.
-- It takes a file, not a path, so it cannot name a VFS path in an error; callers reach it through `is-file` or `halt`.
+- It takes a file, not a path, so it cannot name a VFS path in an error; callers reach it through `is.file` or `halt`.
 
-**Status: works** — [read.nix](../src/vfs/file/read.nix). Until ingest is opaque (US-02), the opaque branch is reachable only for hand-built files and post-materialization `dir` values, because `from-src` still stores `text`.
+**Status: works** — [read.nix](../src/vfs/file/read.nix) rejects non-files and non-readable origins, then returns authored text or a lazy `readFile` thunk.
 
 ### US-26 — `edit` is the only content author
 
@@ -302,7 +304,7 @@ sundry.vfs.file.read :: file -> text
 sundry.vfs.file.edit :: (text -> text) -> file -> file
 ```
 
-- Sets `text = fn (read file)` and keeps `origin` for provenance.
+- Sets `text = fn (read file)` and drops `origin` and `expr` through `file.overwrite`.
 - A rewrite is local: `edit` takes a file, not a tree; a tree-level transformation applies it per file.
 - Any operation that changes contents routes through `edit`. No code writes `text` in place while leaving an `origin` that describes the old bytes.
 - Removing `text` reverts the file to opaque, so dropping an edit is an explicit choice.
@@ -316,7 +318,7 @@ sundry.vfs.file.edit :: (text -> text) -> file -> file
 |---|---|---|
 | payload state | opaque at ingest; authored only through `edit` | works (US-02, US-19, US-25, US-26) |
 | file content | `text` present means authored and outranks `origin` | works (US-10, US-19) |
-| entry kind | unrepresented on the node; regular files and directories only, everything else rejected at ingest | works (US-12, US-20) |
+| entry kind | unrepresented on the node; any non-directory entry survives as `origin` and regular-file checks happen at `read`/`load-nix` | works (US-12, US-20) |
 | mode | preserved for opaque files; `0444` for authored | works (US-11) |
 | directories | structural `{}`; empty physical directories are not modelled | out of scope (US-13) |
 | names | byte-faithful and shell-safe | works (US-14, US-17) |
@@ -328,7 +330,7 @@ sundry.vfs.file.edit :: (text -> text) -> file -> file
 
 - `text` is a declaration, not a cache. Presence means "these bytes came from Nix"; absence means "copy the location". One bit of state, no heuristic.
 - Reading and authoring are different operations. `sundry.vfs.file.read` returns a thunk and never stores it; `sundry.vfs.file.edit` is the only writer of `text`. A transformation that rewrites contents without `edit` is a silent bug.
-- Ingest is opaque, so eval never opens a file. The decode risk, a NUL abort, moves to the caller that explicitly asks, while an entry the store cannot carry is rejected at ingest with its VFS path.
-- Links are not content. Eval cannot see a target (`readlink` is absent), so a link cannot be collapsed faithfully: resolving it imports host state, and preserving it imports a pointer. Ingest rejects it instead.
-- Copying is per file because every ingested file is an independent regular file; nothing in the tree depends on a sibling.
+- Ingest is opaque, so eval never opens a file. The decode risk, a NUL abort, moves to the caller that explicitly asks; non-regular origins are rejected at `read`/`load-nix` with their VFS path or file description.
+- Links are not content, and eval cannot see a target (`readlink` is absent), so a link stays an opaque `origin` through structure-only stages. Reading or importing it is rejected; materialization dereferences a file link's target bytes.
+- Copying is per file because every ingested entry is independent; nothing in the tree depends on a sibling.
 - Most of the physical step is a plain copy: `cp` preserves modes, and `builtins.toFile` keeps authored content out of the derivation expression. The library's own work is path mapping and the payload branch, not reimplementing a copy.

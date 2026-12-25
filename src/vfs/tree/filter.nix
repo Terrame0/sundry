@@ -10,7 +10,7 @@
 
   filter-within-tag = expr-fn:
     sundry.attrs.filter-matched-until
-    (path: node: sundry.boolean.expr expr-fn node.tag-list)
+    (path: file: sundry.boolean.expr expr-fn file.tag-list)
     sundry.vfs.node.halt;
 
   tests = let
@@ -22,10 +22,10 @@
   in {
     by-ext-or-text = [
       (lib.pipe filtering-tree [
-        (sundry.vfs.tree.filter (path: node:
+        (sundry.vfs.tree.filter (path: file:
           sundry.vfs.path.get.ext path
           == "txt"
-          || sundry.vfs.file.read node
+          || sundry.vfs.file.read file
           == "override"))
         sundry.vfs.tree.path-strs
       ])
@@ -39,10 +39,10 @@
     ];
     tag-b1-all = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.filter-within-tag
           (e: with e; tag {b = "1";})
-          (path: node: false)
+          (path: file: false)
           tags-tree))
       [
         "contents of F"
@@ -54,10 +54,10 @@
     ];
     tag-b1-exclude-h = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.filter-within-tag
           (e: with e; tag {b = "1";})
-          (path: node: sundry.vfs.file.read node != "contents of H")
+          (path: file: sundry.vfs.file.read file != "contents of H")
           tags-tree))
       [
         "contents of G"
@@ -72,10 +72,10 @@
     ];
     tag-a1-all = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.filter-within-tag
           (e: with e; tag {a = "1";})
-          (path: node: false)
+          (path: file: false)
           tags-tree))
       [
         "contents of I"
@@ -86,7 +86,7 @@
     ];
     malformed-file = [
       (sundry.does-throw
-        (sundry.vfs.tree.filter (path: node: true) {A = {junk = "abc";};}))
+        (sundry.vfs.tree.filter (path: file: true) {A = {junk = "abc";};}))
       true
     ];
   };

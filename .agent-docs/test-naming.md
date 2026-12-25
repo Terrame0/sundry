@@ -33,7 +33,7 @@ E
 
 Reading any fixture path is mechanical: uppercase means a file, `=` means a directory step, and braces mark a tag annotation. `=` has no VFS syntax role. It is an ordinary segment name chosen to make anonymous fixture depth visible. `/` is the actual path separator. [tag-resolution.md](tag-resolution.md) defines the annotation forms, including key-only and empty-value tags.
 
-[test-fixtures/vfs-test-dir/symlinks/](../test-fixtures/vfs-test-dir/symlinks/) holds a regular file `A` and a link `B -> A`. It is not a readable tree: `file.from-src` rejects the link and `tree.from-src` skips it with a warning, so only the non-regular-entry tests point at it. Do not place it under a directory that another test ingests wholesale.
+[test-fixtures/vfs-test-dir/symlinks/](../test-fixtures/vfs-test-dir/symlinks/) holds a regular file `A` and a link `B -> A`. Both `file.from-src` and `tree.from-src` preserve the link as an `origin`; this fixture is used by tests that assert link preservation and rejection at read/import boundaries. Do not place it under a directory that another test ingests wholesale, since the link would appear in that tree.
 
 [test-fixtures/vfs-test-dir/binary/](../test-fixtures/vfs-test-dir/binary/) holds `A` with a NUL byte. It exists to prove that ingest classifies without reading. A deep `does-throw` on the result stays `false` only because no branch calls `readFile`.
 

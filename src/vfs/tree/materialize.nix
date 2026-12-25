@@ -6,19 +6,19 @@
 }: rec {
   materialize = name: input-tree: let
     data = lib.pipe input-tree [
-      (sundry.vfs.tree.collapse (path': node: let
+      (sundry.vfs.tree.collapse (path': file: let
         path = sundry.vfs.path.validate path';
       in {
         dir = sundry.vfs.path.get.str (lib.init path);
         file = sundry.vfs.path.get.basename path;
         src =
-          if sundry.vfs.node.is-opaque node
-          then sundry.path.to-store-sanitize node.origin
+          if sundry.vfs.file.is.opaque file
+          then sundry.path.to-store-sanitize file.origin
           else
             lib.pipe path [
               sundry.vfs.path.get.basename
               lib.strings.sanitizeDerivationName
-              (lib.flip builtins.toFile node.text)
+              (lib.flip builtins.toFile file.text)
             ];
       }))
     ];
@@ -39,10 +39,10 @@
     };
     tree =
       sundry.vfs.tree.reform
-      (path: node: {
+      (path: file: {
         inherit path;
         value =
-          (removeAttrs node ["text" "expr"])
+          (removeAttrs file ["text" "expr"])
           // {origin = sundry.vfs.path.get.str ([drv] ++ path);};
       })
       input-tree;

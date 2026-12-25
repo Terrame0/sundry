@@ -6,7 +6,7 @@
 }: {
   select-by-tag = expr-fn:
     sundry.vfs.tree.filter
-    (path: node: sundry.boolean.expr expr-fn node.tag-list);
+    (path: file: sundry.boolean.expr expr-fn file.tag-list);
 
   tests = let
     tags-tree = lib.pipe (fixtures-dir + "/vfs-test-dir/tags") [
@@ -16,7 +16,7 @@
   in {
     match-tag-b = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.select-by-tag
           (e: with e; tag {b = "1";})
           tags-tree))
@@ -24,7 +24,7 @@
     ];
     exclude-tag-b = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.select-by-tag
           (e: with e; !(tag {b = [];}))
           tags-tree))
@@ -32,7 +32,7 @@
     ];
     match-or-exclude = [
       (sundry.vfs.tree.collapse
-        (path: node: sundry.vfs.file.read node)
+        (path: file: sundry.vfs.file.read file)
         (sundry.vfs.tree.select-by-tag
           (e: with e; (tag {b = "1";}) || !(tag {b = [];}))
           tags-tree))
